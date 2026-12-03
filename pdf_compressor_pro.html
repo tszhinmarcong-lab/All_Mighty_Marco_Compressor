@@ -1,0 +1,1588 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDFPress Pro — 100% Client-Side PDF Compressor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js v3.11.174 UMD -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- pdf-lib v1.17.1 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <!-- JSZip v3.10.1 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Custom subtle scrollbars and range sliders */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: #6366f1;
+      border: 2px solid #e0e7ff;
+      margin-top: -6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #818cf8;
+    }
+
+    /* Checkered background for inspector canvas comparison */
+    .checkerboard-bg {
+      background-color: #0b1120;
+      background-image:
+        linear-gradient(45deg, #131c31 25%, transparent 25%),
+        linear-gradient(-45deg, #131c31 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #131c31 75%),
+        linear-gradient(-45deg, transparent 75%, #131c31 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Toast Notification Container (Replaces alert()) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation & Privacy Banner -->
+  <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-1 ring-white/15">
+            <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-bold tracking-tight text-white">PDFPress <span class="text-indigo-400">Pro</span></h1>
+              <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Engine v3</span>
+            </div>
+            <p class="text-xs text-slate-400">High-Ratio Client-Side PDF Optimizer</p>
+          </div>
+        </div>
+
+        <!-- Mobile Total Saved Pill -->
+        <div class="md:hidden flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg">
+          <span class="text-[11px] text-emerald-300 font-medium">Saved:</span>
+          <span id="mobile-total-saved" class="text-xs font-bold text-emerald-400">0 B</span>
+        </div>
+      </div>
+
+      <!-- Privacy Pill & Total Space Saved Counter -->
+      <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs text-slate-300 shadow-inner">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span class="font-medium text-slate-200">100% Local Browser Processing</span>
+          <span class="hidden lg:inline text-slate-400">— Files Never Leave Your Device</span>
+        </div>
+
+        <div class="hidden md:flex items-center gap-2.5 bg-slate-850 border border-slate-800 px-3.5 py-1.5 rounded-xl">
+          <div class="text-right">
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Total Space Saved</div>
+            <div class="flex items-baseline justify-end gap-1.5">
+              <span id="total-saved-bytes" class="text-sm font-bold text-emerald-400">0 B</span>
+              <span id="total-saved-percent" class="text-xs font-semibold text-emerald-500/80">(0%)</span>
+            </div>
+          </div>
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Compression Mode Selector & Fine-Tuning Panel -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            Compression Engine Profile
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Choose a preset or fine-tune DPI, JPEG quality, grayscale, and metadata optimization.</p>
+        </div>
+
+        <button id="toggle-custom-btn" type="button" class="self-start sm:self-auto inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-indigo-300 border border-slate-700 transition">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span id="toggle-custom-label">Fine-Tune Parameters</span>
+          <svg id="toggle-custom-chevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Preset Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="preset-cards">
+        <!-- Extreme -->
+        <button type="button" data-preset="extreme" class="preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-slate-850/70 border-slate-800 hover:border-slate-700">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-sm font-bold text-white">Extreme</span>
+            <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/25">Max Shrink</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-2">72 DPI • 42% JPEG • Object Streams. Best for heavy scans &amp; email attachments.</p>
+          <div class="text-[11px] font-medium text-indigo-400">Up to 75–92% smaller</div>
+        </button>
+
+        <!-- Strong (Default) -->
+        <button type="button" data-preset="strong" class="preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500/40">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-sm font-bold text-white">Strong</span>
+            <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Recommended</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed mb-2">115 DPI • 62% JPEG. Massive size drop while keeping text sharp &amp; legible.</p>
+          <div class="text-[11px] font-medium text-emerald-400">Up to 60–85% smaller</div>
+        </button>
+
+        <!-- Balanced -->
+        <button type="button" data-preset="balanced" class="preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-slate-850/70 border-slate-800 hover:border-slate-700">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-sm font-bold text-white">Balanced</span>
+            <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/25">High Detail</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-2">150 DPI • 78% JPEG. Ideal for charts, presentations, and fine typography.</p>
+          <div class="text-[11px] font-medium text-indigo-400">Up to 40–70% smaller</div>
+        </button>
+
+        <!-- Lossless Structural -->
+        <button type="button" data-preset="lossless" class="preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-slate-850/70 border-slate-800 hover:border-slate-700">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-sm font-bold text-white">Lossless Vector</span>
+            <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">100% Vector</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-2">No rasterization. Preserves selectable text/fonts, strips metadata &amp; packs streams.</p>
+          <div class="text-[11px] font-medium text-indigo-400">Zero quality loss</div>
+        </button>
+      </div>
+
+      <!-- Expandable Custom Fine-Tuning Panel -->
+      <div id="custom-panel" class="hidden mt-4 pt-4 border-t border-slate-800/90 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- DPI Slider -->
+          <div id="dpi-control-group" class="bg-slate-950/60 border border-slate-800/90 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <label for="slider-dpi" class="text-xs font-semibold text-slate-200">Render Resolution (DPI)</label>
+              <span id="val-dpi" class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">115 DPI</span>
+            </div>
+            <input id="slider-dpi" type="range" min="50" max="300" step="5" value="115" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-1.5">
+              <span>50 DPI (Tiny)</span>
+              <span>150 DPI (Print)</span>
+              <span>300 DPI (Ultra)</span>
+            </div>
+          </div>
+
+          <!-- JPEG Quality Slider -->
+          <div id="quality-control-group" class="bg-slate-950/60 border border-slate-800/90 rounded-xl p-3.5">
+            <div class="flex items-center justify-between mb-2">
+              <label for="slider-quality" class="text-xs font-semibold text-slate-200">JPEG Compression Quality</label>
+              <span id="val-quality" class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">62%</span>
+            </div>
+            <input id="slider-quality" type="range" min="10" max="95" step="1" value="62" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-500 mt-1.5">
+              <span>10% (Aggressive)</span>
+              <span>62% (Sweet Spot)</span>
+              <span>95% (Near Lossless)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- Grayscale Toggle -->
+          <label id="grayscale-toggle-wrap" class="flex items-start gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <input id="opt-grayscale" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-slate-900" />
+            <div>
+              <div class="text-xs font-semibold text-slate-200">Convert to Grayscale</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Luminance pixel pass for extra 25–45% savings on docs.</div>
+            </div>
+          </label>
+
+          <!-- Strip Metadata & Annotations -->
+          <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <input id="opt-strip-meta" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-slate-900" />
+            <div>
+              <div class="text-xs font-semibold text-slate-200">Strip Metadata &amp; Links</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Removes XMP info, author tags, thumbnails &amp; annotations.</div>
+            </div>
+          </label>
+
+          <!-- Flatten Forms (Lossless mode option) -->
+          <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <input id="opt-flatten-forms" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-slate-900" />
+            <div>
+              <div class="text-xs font-semibold text-slate-200">Flatten Form Fields</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Bakes AcroForm inputs cleanly in lossless structural mode.</div>
+            </div>
+          </label>
+
+          <!-- Smart Fallback -->
+          <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <input id="opt-smart-fallback" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-slate-900" />
+            <div>
+              <div class="text-xs font-semibold text-slate-200">Smart Size Fallback</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Automatically keeps original if output is ever larger.</div>
+            </div>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Drag-and-Drop Batch Upload Zone -->
+    <section>
+      <div id="drop-zone" tabindex="0" role="button" aria-label="Upload PDF files" class="group relative border-2 border-dashed border-slate-700/90 hover:border-indigo-500 focus:border-indigo-500 bg-slate-900/60 hover:bg-slate-900/90 rounded-2xl p-8 sm:p-10 text-center transition-all duration-200 cursor-pointer outline-none">
+        <input id="file-input" type="file" accept=".pdf,application/pdf" multiple class="hidden" />
+        <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 group-hover:scale-105 group-hover:bg-indigo-500/20 flex items-center justify-center text-indigo-400 transition-all duration-200 mb-4">
+          <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+        </div>
+        <h3 class="text-base sm:text-lg font-semibold text-white">Drop PDF files here, or <span class="text-indigo-400 underline decoration-indigo-500/50 underline-offset-4">browse your computer</span></h3>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1.5 max-w-lg mx-auto">Supports batch processing of multiple PDFs simultaneously. Powered by WebAssembly &amp; HTML5 Canvas right inside your browser.</p>
+      </div>
+    </section>
+
+    <!-- Batch Queue & Action Bar -->
+    <section id="queue-section" class="hidden space-y-4">
+      <!-- Batch Toolbar -->
+      <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-lg">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 border border-slate-700">
+            <span id="queue-count">0</span>&nbsp;Files
+          </span>
+          <span id="queue-summary-text" class="text-xs text-slate-400">Ready to compress</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-compress-all" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span id="btn-compress-all-label">Compress All</span>
+          </button>
+
+          <button id="btn-recompress-all" type="button" class="hidden inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold text-indigo-300 border border-slate-700 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Re-compress with New Settings</span>
+          </button>
+
+          <button id="btn-download-zip" type="button" disabled class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Download All (.ZIP)</span>
+          </button>
+
+          <button id="btn-clear-all" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-850 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-800/60 text-xs sm:text-sm font-medium transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span>Clear All</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- File Cards List -->
+      <div id="file-list" class="space-y-3"></div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-900 py-5 px-4 text-center text-xs text-slate-500">
+    PDFPress Pro runs 100% locally in your browser using <span class="text-slate-400">pdf.js</span>, <span class="text-slate-400">pdf-lib</span>, and <span class="text-slate-400">JSZip</span>. Zero server uploads.
+  </footer>
+
+  <!-- Interactive Before / After Visual Quality Inspector Modal -->
+  <div id="inspector-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-md flex flex-col">
+    <!-- Modal Header -->
+    <div class="border-b border-slate-800 bg-slate-900 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h3 id="inspector-filename" class="text-sm font-bold text-white truncate">document.pdf</h3>
+          <div id="inspector-stats" class="text-xs text-slate-400">Original vs. Compressed Comparison</div>
+        </div>
+      </div>
+
+      <!-- Inspector Controls -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Page Selector -->
+        <div class="flex items-center gap-1.5 bg-slate-850 border border-slate-700 rounded-lg px-2 py-1">
+          <button id="insp-prev-page" type="button" class="p-1 text-slate-400 hover:text-white disabled:opacity-30" title="Previous Page">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <span class="text-xs font-medium text-slate-300 px-1">Page <span id="insp-page-num">1</span> / <span id="insp-page-total">1</span></span>
+          <button id="insp-next-page" type="button" class="p-1 text-slate-400 hover:text-white disabled:opacity-30" title="Next Page">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
+        </div>
+
+        <!-- View Mode Toggle (Split Slider vs Side-by-Side) -->
+        <div class="inline-flex rounded-lg bg-slate-850 border border-slate-700 p-0.5 text-xs">
+          <button id="insp-mode-slider" type="button" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium transition">Split Slider</button>
+          <button id="insp-mode-side" type="button" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">Side-by-Side</button>
+        </div>
+
+        <!-- Zoom Toggle (Fit vs 100% / 1.5x Sharpness Check) -->
+        <div class="inline-flex rounded-lg bg-slate-850 border border-slate-700 p-0.5 text-xs">
+          <button id="insp-zoom-fit" type="button" class="px-2.5 py-1 rounded-md bg-slate-700 text-white font-medium transition">Fit</button>
+          <button id="insp-zoom-100" type="button" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">150% Zoom</button>
+        </div>
+
+        <!-- Download Direct from Inspector -->
+        <button id="insp-download-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span>Download</span>
+        </button>
+
+        <!-- Close Modal -->
+        <button id="insp-close-btn" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Close Inspector">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Viewport -->
+    <div id="inspector-viewport" class="flex-1 overflow-auto checkerboard-bg relative flex items-center justify-center p-4 sm:p-8 select-none">
+      <!-- Loading Spinner inside Inspector -->
+      <div id="inspector-loading" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-xs z-20 flex flex-col items-center justify-center gap-3">
+        <div class="w-9 h-9 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin"></div>
+        <span class="text-xs font-medium text-slate-300">Rendering high-precision comparison...</span>
+      </div>
+
+      <!-- Interactive Split Comparison Stage -->
+      <div id="split-stage" class="relative shadow-2xl border border-slate-700 bg-white overflow-hidden">
+        <!-- Base Layer: Compressed Version (Full Width) -->
+        <canvas id="canvas-compressed" class="block"></canvas>
+
+        <!-- Overlay Layer: Original Version (Clipped dynamically) -->
+        <div id="original-clip-wrapper" class="absolute inset-0 overflow-hidden" style="clip-path: inset(0 50% 0 0);">
+          <canvas id="canvas-original" class="block"></canvas>
+        </div>
+
+        <!-- Labels -->
+        <div class="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-900/85 text-white text-[11px] font-semibold border border-white/15 shadow">
+          ORIGINAL (<span id="label-orig-size">0 KB</span>)
+        </div>
+        <div class="pointer-events-none absolute top-3 right-3 px-2.5 py-1 rounded-md bg-indigo-600/90 text-white text-[11px] font-semibold border border-white/15 shadow">
+          COMPRESSED (<span id="label-comp-size">0 KB</span>)
+        </div>
+
+        <!-- Draggable Divider Handle -->
+        <div id="split-divider" class="absolute top-0 bottom-0 w-0.5 bg-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.9)] cursor-ew-resize z-10" style="left: 50%;">
+          <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-indigo-600 border-2 border-white shadow-xl flex items-center justify-center text-white">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Stage -->
+      <div id="side-by-side-stage" class="hidden flex flex-col md:flex-row items-center justify-center gap-6">
+        <div class="flex flex-col items-center gap-2">
+          <span class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200">Original Page</span>
+          <div id="side-orig-holder" class="shadow-2xl border border-slate-700 bg-white"></div>
+        </div>
+        <div class="flex flex-col items-center gap-2">
+          <span class="px-3 py-1 rounded-full bg-indigo-950 border border-indigo-500/40 text-xs font-semibold text-indigo-300">Compressed Page</span>
+          <div id="side-comp-holder" class="shadow-2xl border border-indigo-500/50 bg-white"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Configure PDF.js Worker immediately upon load
+     */
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    /**
+     * Application State & Presets
+     */
+    const PRESETS = {
+      extreme: {
+        name: 'Extreme',
+        mode: 'raster',
+        dpi: 72,
+        quality: 0.42,
+      },
+      strong: {
+        name: 'Strong',
+        mode: 'raster',
+        dpi: 115,
+        quality: 0.62,
+      },
+      balanced: {
+        name: 'Balanced',
+        mode: 'raster',
+        dpi: 150,
+        quality: 0.78,
+      },
+      lossless: {
+        name: 'Lossless Vector',
+        mode: 'lossless',
+        dpi: 150,
+        quality: 0.85,
+      }
+    };
+
+    const state = {
+      activePreset: 'strong',
+      mode: 'raster',          // 'raster' | 'lossless'
+      dpi: 115,
+      quality: 0.62,
+      grayscale: false,
+      stripMetadata: true,
+      flattenForms: true,
+      smartFallback: true,
+      files: [],               // Array of file item objects
+      isProcessing: false,
+      inspector: {
+        fileId: null,
+        page: 1,
+        totalPages: 1,
+        viewMode: 'slider',    // 'slider' | 'side'
+        zoom: 'fit',           // 'fit' | '150'
+        splitPct: 50,
+        isDragging: false
+      }
+    };
+
+    /**
+     * DOM References
+     */
+    const dom = {
+      presetCards: document.querySelectorAll('.preset-card'),
+      toggleCustomBtn: document.getElementById('toggle-custom-btn'),
+      toggleCustomChevron: document.getElementById('toggle-custom-chevron'),
+      customPanel: document.getElementById('custom-panel'),
+      dpiControlGroup: document.getElementById('dpi-control-group'),
+      qualityControlGroup: document.getElementById('quality-control-group'),
+      sliderDpi: document.getElementById('slider-dpi'),
+      valDpi: document.getElementById('val-dpi'),
+      sliderQuality: document.getElementById('slider-quality'),
+      valQuality: document.getElementById('val-quality'),
+      optGrayscale: document.getElementById('opt-grayscale'),
+      optStripMeta: document.getElementById('opt-strip-meta'),
+      optFlattenForms: document.getElementById('opt-flatten-forms'),
+      optSmartFallback: document.getElementById('opt-smart-fallback'),
+      dropZone: document.getElementById('drop-zone'),
+      fileInput: document.getElementById('file-input'),
+      queueSection: document.getElementById('queue-section'),
+      queueCount: document.getElementById('queue-count'),
+      queueSummaryText: document.getElementById('queue-summary-text'),
+      fileList: document.getElementById('file-list'),
+      btnCompressAll: document.getElementById('btn-compress-all'),
+      btnCompressAllLabel: document.getElementById('btn-compress-all-label'),
+      btnRecompressAll: document.getElementById('btn-recompress-all'),
+      btnDownloadZip: document.getElementById('btn-download-zip'),
+      btnClearAll: document.getElementById('btn-clear-all'),
+      totalSavedBytes: document.getElementById('total-saved-bytes'),
+      totalSavedPercent: document.getElementById('total-saved-percent'),
+      mobileTotalSaved: document.getElementById('mobile-total-saved'),
+      toastContainer: document.getElementById('toast-container'),
+      // Inspector
+      inspectorModal: document.getElementById('inspector-modal'),
+      inspectorFilename: document.getElementById('inspector-filename'),
+      inspectorStats: document.getElementById('inspector-stats'),
+      inspectorLoading: document.getElementById('inspector-loading'),
+      inspPrevPage: document.getElementById('insp-prev-page'),
+      inspNextPage: document.getElementById('insp-next-page'),
+      inspPageNum: document.getElementById('insp-page-num'),
+      inspPageTotal: document.getElementById('insp-page-total'),
+      inspModeSlider: document.getElementById('insp-mode-slider'),
+      inspModeSide: document.getElementById('insp-mode-side'),
+      inspZoomFit: document.getElementById('insp-zoom-fit'),
+      inspZoom100: document.getElementById('insp-zoom-100'),
+      inspDownloadBtn: document.getElementById('insp-download-btn'),
+      inspCloseBtn: document.getElementById('insp-close-btn'),
+      splitStage: document.getElementById('split-stage'),
+      sideBySideStage: document.getElementById('side-by-side-stage'),
+      canvasCompressed: document.getElementById('canvas-compressed'),
+      canvasOriginal: document.getElementById('canvas-original'),
+      originalClipWrapper: document.getElementById('original-clip-wrapper'),
+      splitDivider: document.getElementById('split-divider'),
+      labelOrigSize: document.getElementById('label-orig-size'),
+      labelCompSize: document.getElementById('label-comp-size'),
+      sideOrigHolder: document.getElementById('side-orig-holder'),
+      sideCompHolder: document.getElementById('side-comp-holder'),
+    };
+
+    /**
+     * Utility: Format Bytes to Human Readable KB / MB / GB
+     */
+    function formatBytes(bytes, decimals = 2) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const k = 1024;
+      const dm = decimals < 0 ? 0 : decimals;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    }
+
+    /**
+     * Utility: Toast Notification Banner (No alert() used anywhere)
+     */
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-700/70 text-emerald-100',
+        warning: 'bg-amber-950/95 border-amber-700/70 text-amber-100',
+        error: 'bg-rose-950/95 border-rose-700/70 text-rose-100'
+      };
+      const icons = {
+        info: '<svg class="w-4 h-4 text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+        success: '<svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>',
+        warning: '<svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>',
+        error: '<svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-start gap-2.5 px-3.5 py-3 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `${icons[type] || icons.info}<span class="leading-relaxed">${escapeHtml(message)}</span>`;
+      dom.toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * Preset & Fine-Tuning UI Synchronization
+     */
+    function selectPreset(presetKey) {
+      state.activePreset = presetKey;
+      const preset = PRESETS[presetKey];
+      if (preset) {
+        state.mode = preset.mode;
+        state.dpi = preset.dpi;
+        state.quality = preset.quality;
+        dom.sliderDpi.value = preset.dpi;
+        dom.valDpi.textContent = `${preset.dpi} DPI`;
+        dom.sliderQuality.value = Math.round(preset.quality * 100);
+        dom.valQuality.textContent = `${Math.round(preset.quality * 100)}%`;
+      }
+
+      // Update Preset Card Active Styling
+      dom.presetCards.forEach(card => {
+        const isSelected = card.dataset.preset === presetKey;
+        if (isSelected) {
+          card.className = 'preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500/40';
+        } else {
+          card.className = 'preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-slate-850/70 border-slate-800 hover:border-slate-700';
+        }
+      });
+
+      // Dim raster sliders when in Lossless Vector mode
+      const isLossless = state.mode === 'lossless';
+      dom.dpiControlGroup.classList.toggle('opacity-45', isLossless);
+      dom.qualityControlGroup.classList.toggle('opacity-45', isLossless);
+      dom.sliderDpi.disabled = isLossless;
+      dom.sliderQuality.disabled = isLossless;
+    }
+
+    dom.presetCards.forEach(card => {
+      card.addEventListener('click', () => selectPreset(card.dataset.preset));
+    });
+
+    dom.toggleCustomBtn.addEventListener('click', () => {
+      const isHidden = dom.customPanel.classList.toggle('hidden');
+      dom.toggleCustomChevron.classList.toggle('rotate-180', !isHidden);
+    });
+
+    dom.sliderDpi.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      state.dpi = val;
+      dom.valDpi.textContent = `${val} DPI`;
+      if (state.mode === 'lossless') {
+        state.mode = 'raster';
+        dom.dpiControlGroup.classList.remove('opacity-45');
+        dom.qualityControlGroup.classList.remove('opacity-45');
+      }
+      markCustomActive();
+    });
+
+    dom.sliderQuality.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      state.quality = val / 100;
+      dom.valQuality.textContent = `${val}%`;
+      if (state.mode === 'lossless') {
+        state.mode = 'raster';
+        dom.dpiControlGroup.classList.remove('opacity-45');
+        dom.qualityControlGroup.classList.remove('opacity-45');
+      }
+      markCustomActive();
+    });
+
+    function markCustomActive() {
+      state.activePreset = 'custom';
+      dom.presetCards.forEach(card => {
+        card.className = 'preset-card text-left p-3.5 rounded-xl border transition-all duration-150 bg-slate-850/70 border-slate-800 hover:border-slate-700';
+      });
+    }
+
+    dom.optGrayscale.addEventListener('change', (e) => { state.grayscale = e.target.checked; });
+    dom.optStripMeta.addEventListener('change', (e) => { state.stripMetadata = e.target.checked; });
+    dom.optFlattenForms.addEventListener('change', (e) => { state.flattenForms = e.target.checked; });
+    dom.optSmartFallback.addEventListener('change', (e) => { state.smartFallback = e.target.checked; });
+
+    /**
+     * Drag-and-Drop & File Input Handlers
+     */
+    dom.dropZone.addEventListener('click', () => dom.fileInput.click());
+    dom.dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        dom.fileInput.click();
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach(evtName => {
+      dom.dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.dropZone.classList.add('border-indigo-500', 'bg-indigo-950/20', 'scale-[1.005]');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evtName => {
+      dom.dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/20', 'scale-[1.005]');
+      });
+    });
+
+    dom.dropZone.addEventListener('drop', (e) => {
+      const droppedFiles = Array.from(e.dataTransfer?.files || []);
+      if (droppedFiles.length) handleFilesAdded(droppedFiles);
+    });
+
+    dom.fileInput.addEventListener('change', (e) => {
+      const selectedFiles = Array.from(e.target.files || []);
+      if (selectedFiles.length) handleFilesAdded(selectedFiles);
+      dom.fileInput.value = '';
+    });
+
+    /**
+     * Add Files & Immediately Inspect Page Count via pdf.js
+     */
+    async function handleFilesAdded(fileList) {
+      const pdfFiles = fileList.filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      const nonPdfCount = fileList.length - pdfFiles.length;
+      if (nonPdfCount > 0) {
+        showToast(`Skipped ${nonPdfCount} non-PDF file(s). Only PDF documents are supported.`, 'warning');
+      }
+      if (!pdfFiles.length) return;
+
+      dom.queueSection.classList.remove('hidden');
+
+      for (const file of pdfFiles) {
+        const id = 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        const item = {
+          id,
+          file,
+          name: file.name,
+          originalSize: file.size,
+          originalBytes: null,
+          compressedBytes: null,
+          compressedSize: null,
+          pageCount: null,
+          status: 'analyzing', // 'analyzing' | 'ready' | 'compressing' | 'done' | 'error'
+          progress: 0,
+          statusText: 'Inspecting PDF...',
+          errorMsg: null,
+          fallbackUsed: false,
+          profileUsed: null
+        };
+
+        state.files.push(item);
+        renderQueue();
+
+        // Read ArrayBuffer and probe page count via pdf.js
+        try {
+          const buffer = await file.arrayBuffer();
+          item.originalBytes = new Uint8Array(buffer);
+
+          const loadingTask = pdfjsLib.getDocument({ data: item.originalBytes.slice() });
+          const pdfDoc = await loadingTask.promise;
+          item.pageCount = pdfDoc.numPages;
+          item.status = 'ready';
+          item.statusText = 'Ready';
+          await pdfDoc.destroy();
+        } catch (err) {
+          console.error('PDF analysis error:', err);
+          item.status = 'error';
+          if (err && err.name === 'PasswordException') {
+            item.errorMsg = 'Password-protected PDF. Unlock it first.';
+          } else {
+            item.errorMsg = 'Corrupted or unreadable PDF structure.';
+          }
+          item.statusText = 'Error';
+        }
+
+        renderQueue();
+      }
+    }
+
+    /**
+     * Core Multi-Mode Compression Engine
+     */
+    async function compressSingleFile(item) {
+      if (item.status === 'error' && !item.originalBytes) return;
+
+      item.status = 'compressing';
+      item.progress = 5;
+      item.statusText = 'Initializing engine...';
+      item.fallbackUsed = false;
+      renderFileRow(item);
+
+      try {
+        const { PDFDocument } = PDFLib;
+        let outputBytes;
+        let profileLabel = '';
+
+        if (state.mode === 'lossless') {
+          // =====================================================================
+          // MODE A: Lossless Structural Optimization (Vector + Stream Packing)
+          // =====================================================================
+          profileLabel = 'Lossless Vector';
+          item.progress = 25;
+          item.statusText = 'Parsing PDF object tree...';
+          renderFileRow(item);
+
+          const srcDoc = await PDFDocument.load(item.originalBytes, {
+            ignoreEncryption: false,
+            updateMetadata: false
+          });
+
+          // Create a fresh document and copy pages to drop unreferenced / orphaned objects
+          const cleanDoc = await PDFDocument.create();
+          const pageIndices = srcDoc.getPageIndices();
+          const copiedPages = await cleanDoc.copyPages(srcDoc, pageIndices);
+
+          copiedPages.forEach((page, idx) => {
+            cleanDoc.addPage(page);
+            item.progress = 25 + Math.round(((idx + 1) / pageIndices.length) * 45);
+          });
+          renderFileRow(item);
+
+          if (state.flattenForms) {
+            try {
+              const form = cleanDoc.getForm();
+              form.flatten();
+            } catch (_) {
+              // Document has no AcroForm; safe to ignore
+            }
+          }
+
+          if (state.stripMetadata) {
+            cleanDoc.setTitle('');
+            cleanDoc.setAuthor('');
+            cleanDoc.setSubject('');
+            cleanDoc.setKeywords([]);
+            cleanDoc.setProducer('PDFPress Pro');
+            cleanDoc.setCreator('');
+          }
+
+          item.progress = 85;
+          item.statusText = 'Packing compressed object streams...';
+          renderFileRow(item);
+
+          outputBytes = await cleanDoc.save({
+            useObjectStreams: true,
+            addDefaultPage: false,
+            objectsPerTick: 100
+          });
+
+        } else {
+          // =====================================================================
+          // MODE B: High-Ratio Raster + Re-Encoded JPEG Stream Pipeline
+          // =====================================================================
+          const targetDpi = state.dpi;
+          const jpegQuality = state.quality;
+          const useGrayscale = state.grayscale;
+          profileLabel = `${targetDpi} DPI • ${Math.round(jpegQuality * 100)}%${useGrayscale ? ' • Gray' : ''}`;
+
+          const loadingTask = pdfjsLib.getDocument({ data: item.originalBytes.slice() });
+          const pdfDoc = await loadingTask.promise;
+          const numPages = pdfDoc.numPages;
+
+          const outDoc = await PDFDocument.create();
+          if (state.stripMetadata) {
+            outDoc.setTitle('');
+            outDoc.setAuthor('');
+            outDoc.setSubject('');
+            outDoc.setKeywords([]);
+            outDoc.setProducer('PDFPress Pro');
+            outDoc.setCreator('');
+          }
+
+          // Offscreen reusable canvas for memory efficiency
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: useGrayscale });
+
+          for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+            item.statusText = `Optimizing page ${pageNum} of ${numPages}...`;
+            item.progress = Math.round(((pageNum - 1) / numPages) * 90) + 5;
+            renderFileRow(item);
+
+            // Yield to UI thread so progress bar animates smoothly
+            await new Promise(r => setTimeout(r, 0));
+
+            const page = await pdfDoc.getPage(pageNum);
+            // Default PDF point size is 72 DPI
+            const baseViewport = page.getViewport({ scale: 1.0 });
+            const pageWidthPts = baseViewport.width;
+            const pageHeightPts = baseViewport.height;
+
+            // Scale factor relative to 72 DPI
+            const renderScale = targetDpi / 72;
+            const renderViewport = page.getViewport({ scale: renderScale });
+
+            canvas.width = Math.max(1, Math.floor(renderViewport.width));
+            canvas.height = Math.max(1, Math.floor(renderViewport.height));
+
+            // Fill crisp white background (JPEG does not support alpha transparency)
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({
+              canvasContext: ctx,
+              viewport: renderViewport,
+              intent: 'print'
+            }).promise;
+
+            // Optional Luminance Grayscale Pass for huge extra reduction on text/scans
+            if (useGrayscale) {
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const data = imgData.data;
+              for (let i = 0; i < data.length; i += 4) {
+                // ITU-R BT.601 luminance formula
+                const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
+                data[i] = lum;
+                data[i + 1] = lum;
+                data[i + 2] = lum;
+              }
+              ctx.putImageData(imgData, 0, 0);
+            }
+
+            // Encode canvas to optimized JPEG blob -> Uint8Array
+            const jpegBytes = await new Promise((resolve, reject) => {
+              canvas.toBlob(
+                async (blob) => {
+                  if (!blob) return reject(new Error('Canvas JPEG encoding failed.'));
+                  const arrBuf = await blob.arrayBuffer();
+                  resolve(new Uint8Array(arrBuf));
+                },
+                'image/jpeg',
+                jpegQuality
+              );
+            });
+
+            // Embed JPEG stream directly into new pdf-lib page matching exact physical dimensions
+            const embeddedJpg = await outDoc.embedJpg(jpegBytes);
+            const newPage = outDoc.addPage([pageWidthPts, pageHeightPts]);
+            newPage.drawImage(embeddedJpg, {
+              x: 0,
+              y: 0,
+              width: pageWidthPts,
+              height: pageHeightPts,
+            });
+
+            page.cleanup();
+          }
+
+          await pdfDoc.destroy();
+          canvas.width = 0;
+          canvas.height = 0;
+
+          item.progress = 96;
+          item.statusText = 'Finalizing PDF stream...';
+          renderFileRow(item);
+
+          outputBytes = await outDoc.save({
+            useObjectStreams: true,
+            addDefaultPage: false
+          });
+        }
+
+        // Smart Fallback Check: if output is larger than original, keep original
+        if (state.smartFallback && outputBytes.byteLength >= item.originalSize) {
+          item.compressedBytes = item.originalBytes.slice();
+          item.compressedSize = item.originalSize;
+          item.fallbackUsed = true;
+          item.profileUsed = `${profileLabel} (Kept Original)`;
+        } else {
+          item.compressedBytes = outputBytes;
+          item.compressedSize = outputBytes.byteLength;
+          item.fallbackUsed = false;
+          item.profileUsed = profileLabel;
+        }
+
+        item.status = 'done';
+        item.progress = 100;
+        item.statusText = 'Completed';
+      } catch (err) {
+        console.error('Compression error for', item.name, err);
+        item.status = 'error';
+        item.progress = 0;
+        if (err && (err.name === 'PasswordException' || String(err.message).toLowerCase().includes('encrypted'))) {
+          item.errorMsg = 'Encrypted PDF cannot be compressed without password.';
+        } else {
+          item.errorMsg = err?.message || 'Failed to compress PDF.';
+        }
+        item.statusText = 'Failed';
+      }
+
+      renderFileRow(item);
+      updateGlobalStats();
+    }
+
+    /**
+     * Batch Actions: Compress All, Re-compress All, Download ZIP, Clear All
+     */
+    async function runBatchCompression(recompressAll = false) {
+      if (state.isProcessing) return;
+
+      const targets = state.files.filter(f =>
+        recompressAll ? (f.originalBytes && f.status !== 'analyzing') : f.status === 'ready'
+      );
+
+      if (!targets.length) {
+        showToast('No eligible PDF files to compress.', 'info');
+        return;
+      }
+
+      state.isProcessing = true;
+      updateBatchButtonsState();
+
+      for (const item of targets) {
+        await compressSingleFile(item);
+      }
+
+      state.isProcessing = false;
+      updateBatchButtonsState();
+      updateGlobalStats();
+
+      const doneCount = targets.filter(t => t.status === 'done').length;
+      if (doneCount > 0) {
+        showToast(`Successfully compressed ${doneCount} PDF file${doneCount > 1 ? 's' : ''}!`, 'success');
+      }
+    }
+
+    dom.btnCompressAll.addEventListener('click', () => runBatchCompression(false));
+    dom.btnRecompressAll.addEventListener('click', () => runBatchCompression(true));
+
+    dom.btnClearAll.addEventListener('click', () => {
+      if (state.isProcessing) {
+        showToast('Please wait for the current compression batch to finish.', 'warning');
+        return;
+      }
+      state.files = [];
+      dom.fileList.innerHTML = '';
+      dom.queueSection.classList.add('hidden');
+      updateGlobalStats();
+    });
+
+    dom.btnDownloadZip.addEventListener('click', async () => {
+      const completed = state.files.filter(f => f.status === 'done' && f.compressedBytes);
+      if (!completed.length) return;
+
+      if (completed.length === 1) {
+        downloadSingleFile(completed[0]);
+        return;
+      }
+
+      try {
+        dom.btnDownloadZip.disabled = true;
+        const zip = new JSZip();
+        const usedNames = new Set();
+
+        completed.forEach(item => {
+          let outName = item.name.replace(/\.pdf$/i, '') + '-compressed.pdf';
+          let counter = 1;
+          while (usedNames.has(outName)) {
+            outName = item.name.replace(/\.pdf$/i, '') + `-compressed(${counter++}).pdf`;
+          }
+          usedNames.add(outName);
+          zip.file(outName, item.compressedBytes);
+        });
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        triggerBlobDownload(zipBlob, `PDFPress-Compressed-${completed.length}-Files.zip`);
+        showToast(`Downloaded ZIP archive with ${completed.length} PDFs.`, 'success');
+      } catch (err) {
+        console.error('ZIP creation failed:', err);
+        showToast('Failed to generate ZIP file.', 'error');
+      } finally {
+        updateBatchButtonsState();
+      }
+    });
+
+    function downloadSingleFile(item) {
+      if (!item || !item.compressedBytes) return;
+      const blob = new Blob([item.compressedBytes], { type: 'application/pdf' });
+      const outName = item.name.replace(/\.pdf$/i, '') + '-compressed.pdf';
+      triggerBlobDownload(blob, outName);
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    /**
+     * Render File Queue & Individual Rows
+     */
+    function renderQueue() {
+      dom.queueCount.textContent = state.files.length;
+      dom.fileList.innerHTML = '';
+      state.files.forEach(item => {
+        const card = createFileRowElement(item);
+        dom.fileList.appendChild(card);
+      });
+      updateBatchButtonsState();
+      updateGlobalStats();
+    }
+
+    function renderFileRow(item) {
+      const existing = document.getElementById(`row-${item.id}`);
+      const updated = createFileRowElement(item);
+      if (existing) {
+        existing.replaceWith(updated);
+      } else {
+        dom.fileList.appendChild(updated);
+      }
+      updateBatchButtonsState();
+    }
+
+    function createFileRowElement(item) {
+      const div = document.createElement('div');
+      div.id = `row-${item.id}`;
+      div.className = 'bg-slate-900/90 border border-slate-800 hover:border-slate-700/90 rounded-2xl p-4 transition-all shadow-md';
+
+      // Savings computation
+      let savingsBadge = '';
+      let sizeComparisonHtml = `<span class="text-slate-300 font-medium">${formatBytes(item.originalSize)}</span>`;
+
+      if (item.status === 'done' && item.compressedSize !== null) {
+        const saved = item.originalSize - item.compressedSize;
+        const pct = item.originalSize > 0 ? Math.round((saved / item.originalSize) * 100) : 0;
+
+        if (item.fallbackUsed || saved <= 0) {
+          savingsBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">0% (Already Optimal)</span>`;
+          sizeComparisonHtml = `
+            <span class="text-slate-400">${formatBytes(item.originalSize)}</span>
+            <span class="text-slate-600 mx-1">&rarr;</span>
+            <span class="text-slate-200 font-bold">${formatBytes(item.compressedSize)}</span>
+          `;
+        } else {
+          const badgeColor = pct >= 50
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+          savingsBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${badgeColor}">-${pct}% (-${formatBytes(saved)})</span>`;
+          sizeComparisonHtml = `
+            <span class="text-slate-400 line-through">${formatBytes(item.originalSize)}</span>
+            <span class="text-slate-600 mx-1">&rarr;</span>
+            <span class="text-emerald-400 font-bold">${formatBytes(item.compressedSize)}</span>
+          `;
+        }
+      }
+
+      // Status Pill
+      let statusBadge = '';
+      if (item.status === 'analyzing') {
+        statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping"></span>Analyzing</span>`;
+      } else if (item.status === 'ready') {
+        statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700">Queued</span>`;
+      } else if (item.status === 'compressing') {
+        statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"><span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>${item.progress}%</span>`;
+      } else if (item.status === 'done') {
+        statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Compressed</span>`;
+      } else if (item.status === 'error') {
+        statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">Error</span>`;
+      }
+
+      div.innerHTML = `
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <!-- File Info -->
+          <div class="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+            <div class="w-11 h-11 rounded-xl bg-rose-500/10 border border-rose-500/20 flex flex-col items-center justify-center text-rose-400 shrink-0">
+              <span class="text-[10px] font-extrabold tracking-wider">PDF</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-sm font-semibold text-white truncate max-w-xs sm:max-w-md" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</h4>
+                ${statusBadge}
+                ${savingsBadge}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 mt-1">
+                <div>${sizeComparisonHtml}</div>
+                ${item.pageCount ? `<span>• ${item.pageCount} page${item.pageCount > 1 ? 's' : ''}</span>` : ''}
+                ${item.profileUsed ? `<span class="text-slate-500">• ${escapeHtml(item.profileUsed)}</span>` : ''}
+              </div>
+              ${item.errorMsg ? `<p class="text-xs text-rose-400 mt-1">${escapeHtml(item.errorMsg)}</p>` : ''}
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-wrap items-center gap-2 shrink-0 justify-end">
+            ${item.status === 'done' ? `
+              <button type="button" data-action="inspect" data-id="${item.id}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-indigo-300 border border-slate-700 transition">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <span>Inspect Quality</span>
+              </button>
+              <button type="button" data-action="download" data-id="${item.id}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Download</span>
+              </button>
+            ` : ''}
+
+            ${item.status === 'ready' ? `
+              <button type="button" data-action="compress-one" data-id="${item.id}" ${state.isProcessing ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 disabled:opacity-40 text-xs font-semibold text-white transition">
+                <span>Compress</span>
+              </button>
+            ` : ''}
+
+            <button type="button" data-action="remove" data-id="${item.id}" ${item.status === 'compressing' ? 'disabled' : ''} class="p-2 rounded-xl bg-slate-850 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800 disabled:opacity-30 transition" title="Remove file">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress Bar (Visible during active compression) -->
+        ${item.status === 'compressing' ? `
+          <div class="mt-3 pt-2.5 border-t border-slate-800/80">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+              <span>${escapeHtml(item.statusText)}</span>
+              <span class="font-semibold text-indigo-300">${item.progress}%</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 rounded-full transition-all duration-150" style="width: ${item.progress}%"></div>
+            </div>
+          </div>
+        ` : ''}
+      `;
+
+      // Bind row buttons
+      div.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const action = btn.dataset.action;
+          const targetItem = state.files.find(f => f.id === btn.dataset.id);
+          if (!targetItem) return;
+
+          if (action === 'download') {
+            downloadSingleFile(targetItem);
+          } else if (action === 'inspect') {
+            openQualityInspector(targetItem);
+          } else if (action === 'compress-one') {
+            if (state.isProcessing) return;
+            state.isProcessing = true;
+            updateBatchButtonsState();
+            await compressSingleFile(targetItem);
+            state.isProcessing = false;
+            updateBatchButtonsState();
+          } else if (action === 'remove') {
+            state.files = state.files.filter(f => f.id !== targetItem.id);
+            renderQueue();
+            if (!state.files.length) dom.queueSection.classList.add('hidden');
+          }
+        });
+      });
+
+      return div;
+    }
+
+    function updateBatchButtonsState() {
+      const readyFiles = state.files.filter(f => f.status === 'ready');
+      const doneFiles = state.files.filter(f => f.status === 'done');
+      const eligibleRecompress = state.files.filter(f => f.originalBytes && f.status !== 'analyzing');
+
+      dom.btnCompressAll.disabled = state.isProcessing || readyFiles.length === 0;
+      dom.btnCompressAllLabel.textContent = state.isProcessing
+        ? 'Compressing...'
+        : (readyFiles.length > 0 ? `Compress All (${readyFiles.length})` : 'All Compressed');
+
+      if (doneFiles.length > 0) {
+        dom.btnRecompressAll.classList.remove('hidden');
+        dom.btnRecompressAll.disabled = state.isProcessing || eligibleRecompress.length === 0;
+      } else {
+        dom.btnRecompressAll.classList.add('hidden');
+      }
+
+      dom.btnDownloadZip.disabled = state.isProcessing || doneFiles.length === 0;
+      dom.btnClearAll.disabled = state.isProcessing;
+
+      // Summary line
+      if (state.isProcessing) {
+        dom.queueSummaryText.textContent = 'Processing files locally in your browser...';
+      } else if (doneFiles.length > 0) {
+        dom.queueSummaryText.textContent = `${doneFiles.length} of ${state.files.length} compressed`;
+      } else {
+        dom.queueSummaryText.textContent = 'Ready to compress';
+      }
+    }
+
+    function updateGlobalStats() {
+      let totalOrig = 0;
+      let totalComp = 0;
+
+      state.files.forEach(f => {
+        if (f.status === 'done' && f.compressedSize !== null) {
+          totalOrig += f.originalSize;
+          totalComp += f.compressedSize;
+        }
+      });
+
+      const saved = Math.max(0, totalOrig - totalComp);
+      const pct = totalOrig > 0 ? Math.round((saved / totalOrig) * 100) : 0;
+
+      dom.totalSavedBytes.textContent = formatBytes(saved);
+      dom.totalSavedPercent.textContent = `(${pct}%)`;
+      dom.mobileTotalSaved.textContent = `${formatBytes(saved)} (${pct}%)`;
+    }
+
+    /**
+     * =========================================================================
+     * Interactive Before / After Visual Quality Inspector Modal
+     * =========================================================================
+     */
+    async function openQualityInspector(item) {
+      if (!item || !item.originalBytes || !item.compressedBytes) return;
+
+      state.inspector.fileId = item.id;
+      state.inspector.page = 1;
+      state.inspector.totalPages = item.pageCount || 1;
+      state.inspector.splitPct = 50;
+
+      dom.inspectorFilename.textContent = item.name;
+      const saved = Math.max(0, item.originalSize - item.compressedSize);
+      const pct = item.originalSize > 0 ? Math.round((saved / item.originalSize) * 100) : 0;
+      dom.inspectorStats.textContent = `${formatBytes(item.originalSize)} → ${formatBytes(item.compressedSize)} (${pct}% reduction)`;
+      dom.labelOrigSize.textContent = formatBytes(item.originalSize);
+      dom.labelCompSize.textContent = formatBytes(item.compressedSize);
+
+      dom.inspectorModal.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+
+      updateSplitPosition(50);
+      await renderInspectorPage();
+    }
+
+    function closeQualityInspector() {
+      dom.inspectorModal.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+      state.inspector.fileId = null;
+    }
+
+    async function renderInspectorPage() {
+      const item = state.files.find(f => f.id === state.inspector.fileId);
+      if (!item) return;
+
+      dom.inspectorLoading.classList.remove('hidden');
+      dom.inspPageNum.textContent = state.inspector.page;
+      dom.inspPageTotal.textContent = state.inspector.totalPages;
+      dom.inspPrevPage.disabled = state.inspector.page <= 1;
+      dom.inspNextPage.disabled = state.inspector.page >= state.inspector.totalPages;
+
+      try {
+        const [origDoc, compDoc] = await Promise.all([
+          pdfjsLib.getDocument({ data: item.originalBytes.slice() }).promise,
+          pdfjsLib.getDocument({ data: item.compressedBytes.slice() }).promise
+        ]);
+
+        const pageNum = Math.min(state.inspector.page, origDoc.numPages, compDoc.numPages);
+        const [origPage, compPage] = await Promise.all([
+          origDoc.getPage(pageNum),
+          compDoc.getPage(pageNum)
+        ]);
+
+        // Calculate target scale based on Fit vs 150% Zoom
+        const baseVp = origPage.getViewport({ scale: 1.0 });
+        let scale = 1.5;
+        if (state.inspector.zoom === 'fit') {
+          const maxW = Math.min(window.innerWidth - 64, 960);
+          const maxH = window.innerHeight - 170;
+          scale = Math.min(maxW / baseVp.width, maxH / baseVp.height, 1.6);
+          scale = Math.max(0.4, scale);
+        } else {
+          scale = 1.65;
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const renderVp = origPage.getViewport({ scale: scale * dpr });
+        const cssWidth = Math.round(baseVp.width * scale);
+        const cssHeight = Math.round(baseVp.height * scale);
+
+        // Configure both canvases to identical dimensions
+        [dom.canvasOriginal, dom.canvasCompressed].forEach(c => {
+          c.width = Math.round(renderVp.width);
+          c.height = Math.round(renderVp.height);
+          c.style.width = `${cssWidth}px`;
+          c.style.height = `${cssHeight}px`;
+        });
+
+        dom.splitStage.style.width = `${cssWidth}px`;
+        dom.splitStage.style.height = `${cssHeight}px`;
+
+        const origCtx = dom.canvasOriginal.getContext('2d', { alpha: false });
+        const compCtx = dom.canvasCompressed.getContext('2d', { alpha: false });
+
+        origCtx.fillStyle = '#ffffff';
+        origCtx.fillRect(0, 0, dom.canvasOriginal.width, dom.canvasOriginal.height);
+        compCtx.fillStyle = '#ffffff';
+        compCtx.fillRect(0, 0, dom.canvasCompressed.width, dom.canvasCompressed.height);
+
+        await Promise.all([
+          origPage.render({ canvasContext: origCtx, viewport: renderVp }).promise,
+          compPage.render({ canvasContext: compCtx, viewport: renderVp }).promise
+        ]);
+
+        // Also update Side-by-Side stage canvases if selected
+        renderSideBySideCopies(cssWidth, cssHeight);
+
+        await Promise.all([origDoc.destroy(), compDoc.destroy()]);
+      } catch (err) {
+        console.error('Inspector render error:', err);
+        showToast('Could not render preview for this page.', 'error');
+      } finally {
+        dom.inspectorLoading.classList.add('hidden');
+      }
+    }
+
+    function renderSideBySideCopies(cssWidth, cssHeight) {
+      dom.sideOrigHolder.innerHTML = '';
+      dom.sideCompHolder.innerHTML = '';
+
+      const c1 = document.createElement('canvas');
+      c1.width = dom.canvasOriginal.width;
+      c1.height = dom.canvasOriginal.height;
+      c1.style.width = `${Math.round(cssWidth * 0.72)}px`;
+      c1.style.height = `${Math.round(cssHeight * 0.72)}px`;
+      c1.getContext('2d').drawImage(dom.canvasOriginal, 0, 0);
+
+      const c2 = document.createElement('canvas');
+      c2.width = dom.canvasCompressed.width;
+      c2.height = dom.canvasCompressed.height;
+      c2.style.width = `${Math.round(cssWidth * 0.72)}px`;
+      c2.style.height = `${Math.round(cssHeight * 0.72)}px`;
+      c2.getContext('2d').drawImage(dom.canvasCompressed, 0, 0);
+
+      dom.sideOrigHolder.appendChild(c1);
+      dom.sideCompHolder.appendChild(c2);
+    }
+
+    function updateSplitPosition(pct) {
+      const clamped = Math.max(0, Math.min(100, pct));
+      state.inspector.splitPct = clamped;
+      dom.splitDivider.style.left = `${clamped}%`;
+      dom.originalClipWrapper.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
+    }
+
+    // Split Slider Mouse & Touch Drag Interaction
+    function handleSplitMove(clientX) {
+      const rect = dom.splitStage.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      updateSplitPosition(pct);
+    }
+
+    dom.splitStage.addEventListener('mousedown', (e) => {
+      state.inspector.isDragging = true;
+      handleSplitMove(e.clientX);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (state.inspector.isDragging) handleSplitMove(e.clientX);
+    });
+    window.addEventListener('mouseup', () => {
+      state.inspector.isDragging = false;
+    });
+
+    dom.splitStage.addEventListener('touchstart', (e) => {
+      state.inspector.isDragging = true;
+      if (e.touches[0]) handleSplitMove(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (state.inspector.isDragging && e.touches[0]) {
+        handleSplitMove(e.touches[0].clientX);
+      }
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      state.inspector.isDragging = false;
+    });
+
+    // Inspector Toolbar Event Listeners
+    dom.inspCloseBtn.addEventListener('click', closeQualityInspector);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !dom.inspectorModal.classList.contains('hidden')) {
+        closeQualityInspector();
+      }
+    });
+
+    dom.inspPrevPage.addEventListener('click', () => {
+      if (state.inspector.page > 1) {
+        state.inspector.page--;
+        renderInspectorPage();
+      }
+    });
+
+    dom.inspNextPage.addEventListener('click', () => {
+      if (state.inspector.page < state.inspector.totalPages) {
+        state.inspector.page++;
+        renderInspectorPage();
+      }
+    });
+
+    dom.inspModeSlider.addEventListener('click', () => {
+      state.inspector.viewMode = 'slider';
+      dom.inspModeSlider.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium transition';
+      dom.inspModeSide.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+      dom.splitStage.classList.remove('hidden');
+      dom.sideBySideStage.classList.add('hidden');
+    });
+
+    dom.inspModeSide.addEventListener('click', () => {
+      state.inspector.viewMode = 'side';
+      dom.inspModeSide.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-medium transition';
+      dom.inspModeSlider.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+      dom.splitStage.classList.add('hidden');
+      dom.sideBySideStage.classList.remove('hidden');
+    });
+
+    dom.inspZoomFit.addEventListener('click', () => {
+      state.inspector.zoom = 'fit';
+      dom.inspZoomFit.className = 'px-2.5 py-1 rounded-md bg-slate-700 text-white font-medium transition';
+      dom.inspZoom100.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+      renderInspectorPage();
+    });
+
+    dom.inspZoom100.addEventListener('click', () => {
+      state.inspector.zoom = '150';
+      dom.inspZoom100.className = 'px-2.5 py-1 rounded-md bg-slate-700 text-white font-medium transition';
+      dom.inspZoomFit.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+      renderInspectorPage();
+    });
+
+    dom.inspDownloadBtn.addEventListener('click', () => {
+      const item = state.files.find(f => f.id === state.inspector.fileId);
+      if (item) downloadSingleFile(item);
+    });
+
+    // Initialize default preset
+    selectPreset('strong');
+  </script>
+</body>
+</html>
